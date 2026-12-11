@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: land-api-ui
+  namespace: land-api
+spec:
+  selector:
+    app: land-api-ui
+  ports:
+  - port: 80
+    targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: land-api-ui
+  namespace: land-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: land-api-ui
+  template:
+    metadata:
+      labels:
+        app: land-api-ui
+      annotations:
+        sidecar.istio.io/inject: 'false'
+    spec:
+      containers:
+      - name: api
+        image: your-registry/land-api-service:v10
+        imagePullPolicy: Always
+        env:
+        - name: ROLE
+          value: api
+        - name: LAND_SVC_NRLAIS_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: nrlais-api
+              key: api-key
+        - name: LAND_SVC_CONTROL_PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: land-api-db
+              key: postgres-password
+        - name: LAND_SVC_ODOO_PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: land-api-db
+              key: postgres-password
+        envFrom:
+        - configMapRef:
+            name: land-api-config
+        volumeMounts:
+        - name: mapping
+          mountPath: /config
+          readOnly: true
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 15
+      volumes:
+      - name: mapping
+        configMap:
+          name: land-api-mapping

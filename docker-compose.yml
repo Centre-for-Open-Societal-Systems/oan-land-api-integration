@@ -1,0 +1,101 @@
+# Local stack: Redis + the service's own Postgres + Celery worker/beat.
+#
+# The Odoo registry DB is assumed to exist already -- point
+# LAND_SVC_ODOO_* at it in .env (copy .env.example).
+#
+#   cp .env.example .env      # set NRLAIS key/URL + Odoo DB
+#   docker compose up --build
+#   docker compose up --build --scale worker=3
+#   docker compose run --rm cli status
+#
+# One image (build: .), roles selected by ROLE: worker | beat | cli.
+
+x-app: &app
+  build: .
+  env_file:
+    - .env
+  environment: &app-env
+    LAND_SVC_BROKER_URL: redis://redis:6379/0
+    LAND_SVC_RESULT_BACKEND: redis://redis:6379/0
+    LAND_SVC_CONTROL_PGHOST: control-db
+    LAND_SVC_CONTROL_PGPORT: "5432"
+    LAND_SVC_CONTROL_PGUSER: postgres
+    LAND_SVC_CONTROL_PGPASSWORD: postgres
+    LAND_SVC_CONTROL_PGDATABASE: land_api_service_db
+    LAND_SVC_MAPPING_FILE: /config/mapping.yaml
+  volumes:
+    # the data-point mapping; edit it and restart, no rebuild needed
+    - ./mapping.yaml:/config/mapping.yaml:ro
+  depends_on:
+    redis:
+      condition: service_healthy
+    control-db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  redis:
+    image: redis:7-alpine
+    # AOF on: a restart without it drops in-flight drain tasks. The queue's
+    # stuck-row reclaim recovers them, but persistence keeps that rare.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # The service's OWN database: queue, failure ledger, run log. Never the
+  # registry DB -- nothing here belongs in Odoo's schema.
+  control-db:
+    image: postgres:15-alpine
+    ports:
+      # Published for DBeaver and other host-side projects. The application
+      # containers still connect to control-db:5432 over the Compose network.
+      - "${LAND_SVC_CONTROL_HOST_PORT:-55432}:5432"
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: land_api_service_db
+    volumes:
+      - control-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Celery workers: claim batches and call NRLAIS. Scale with --scale worker=N;
+  # the Redis rate pacer keeps the whole fleet inside one API-key budget.
+  worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      ROLE: worker
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A celery_app.app inspect ping -d celery@$(hostname) || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Celery Beat: refreshes the queue from Odoo and reclaims stuck rows.
+  # Exactly ONE, or the queue is refreshed twice per cycle.
+  beat:
+    <<: *app
+    environment:
+      <<: *app-env
+      ROLE: beat
+
+  # One-off commands: docker compose run --rm cli status | failures | preview
+  cli:
+    <<: *app
+    environment:
+      <<: *app-env
+      ROLE: cli
+    restart: "no"
+    profiles: ["cli"]
+
+volumes:
+  redis-data:
+  control-db-data:

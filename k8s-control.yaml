@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: land-api-control
+  namespace: land-api
+spec:
+  # Housekeeping only: enqueue, reclaim_stuck, refresh_analytics. It makes no
+  # NRLAIS calls, so it cannot affect the rate limit.
+  #
+  # It exists because the lookup worker runs one drain at a time and a drain
+  # takes ~9 minutes; without a dedicated consumer the 2-minute analytics
+  # refresh and the hourly enqueue wait out whatever drain is in flight.
+  replicas: 1
+  selector:
+    matchLabels: {app: land-api-control}
+  template:
+    metadata:
+      labels: {app: land-api-control}
+      annotations:
+        sidecar.istio.io/inject: "false"
+    spec:
+      containers:
+        - name: worker
+          image: your-registry/land-api-service:v10
+          imagePullPolicy: Always
+          command: ["celery", "-A", "celery_app.app", "worker",
+                    "--loglevel=INFO", "--concurrency=1", "--queues=land.control"]
+          env:
+            - name: LAND_SVC_NRLAIS_API_KEY
+              valueFrom: {secretKeyRef: {name: nrlais-api, key: api-key}}
+            - name: LAND_SVC_CONTROL_PGPASSWORD
+              valueFrom: {secretKeyRef: {name: land-api-db, key: postgres-password}}
+            - name: LAND_SVC_ODOO_PGPASSWORD
+              valueFrom: {secretKeyRef: {name: land-api-db, key: postgres-password}}
+          envFrom:
+            - configMapRef: {name: land-api-config}
+          volumeMounts:
+            - name: mapping
+              mountPath: /config
+              readOnly: true
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+      volumes:
+        - name: mapping
+          configMap: {name: land-api-mapping}

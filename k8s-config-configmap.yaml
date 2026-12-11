@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: land-api-config
+  namespace: land-api
+data:
+  LAND_SVC_NRLAIS_BASE_URL: https://nrlais.example.et/pub-api/v1
+  LAND_SVC_NRLAIS_PARCEL_PATH: /parcel-data
+  LAND_SVC_DATA_DEPTH: '3'
+  LAND_SVC_MAPPING_FILE: /config/mapping.yaml
+  LAND_SVC_RATE_LIMIT_WEIGHT_PER_MINUTE: '180'
+  LAND_SVC_BATCH_SIZE: '50'
+  LAND_SVC_MAX_PARALLEL_DRAINS: '8'
+  LAND_SVC_MAX_ATTEMPTS: '4'
+  LAND_SVC_BACKOFF_SECONDS: 60,300,1800
+  LAND_SVC_ENQUEUE_SCHEDULE_SECONDS: '3600'
+  LAND_SVC_RECLAIM_SCHEDULE_SECONDS: '300'
+  LAND_SVC_BROKER_URL: redis://land-api-redis:6379/0
+  LAND_SVC_RESULT_BACKEND: redis://land-api-redis:6379/0
+  LAND_SVC_CONTROL_PGHOST: your-db-host
+  LAND_SVC_CONTROL_PGPORT: '5432'
+  LAND_SVC_CONTROL_PGDATABASE: land_api_service_db
+  LAND_SVC_CONTROL_PGUSER: postgres
+  LAND_SVC_CONTROL_AUTO_CREATE: 'true'
+  LAND_SVC_ODOO_PGHOST: your-db-host
+  LAND_SVC_ODOO_PGPORT: '5432'
+  LAND_SVC_ODOO_PGDATABASE: registry_db
+  LAND_SVC_ODOO_PGUSER: postgres
+
