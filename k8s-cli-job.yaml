@@ -1,0 +1,50 @@
+# One-off CLI run inside the cluster. Edit `args` for the command you want:
+#   preview --limit 20     dry run: fetch and report, writes nothing
+#   status                 queue and open-failure counts
+#   failures --limit 50    open failures with farmer/partner/land id
+#   enqueue                refresh the queue from the registry
+#   requeue                invalid + dead -> pending
+#
+#   kubectl -n land-api delete job land-api-cli --ignore-not-found
+#   kubectl -n land-api apply -f k8s-cli-job.yaml
+#   kubectl -n land-api logs job/land-api-cli -f
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: land-api-cli
+  namespace: land-api
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      annotations:
+        sidecar.istio.io/inject: "false"
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: cli
+          image: your-registry/land-api-service:v10
+          imagePullPolicy: Always
+          args: ["preview", "--limit", "20"]
+          env:
+            - name: ROLE
+              value: cli
+            - name: LAND_SVC_NRLAIS_API_KEY
+              valueFrom: {secretKeyRef: {name: nrlais-api, key: api-key}}
+            - name: LAND_SVC_CONTROL_PGPASSWORD
+              valueFrom: {secretKeyRef: {name: land-api-db, key: postgres-password}}
+            - name: LAND_SVC_ODOO_PGPASSWORD
+              valueFrom: {secretKeyRef: {name: land-api-db, key: postgres-password}}
+          envFrom:
+            - configMapRef: {name: land-api-config}
+          volumeMounts:
+            - name: mapping
+              mountPath: /config
+              readOnly: true
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+      volumes:
+        - name: mapping
+          configMap: {name: land-api-mapping}

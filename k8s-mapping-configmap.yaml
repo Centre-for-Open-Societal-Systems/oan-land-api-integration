@@ -1,0 +1,52 @@
+# The data-point mapping, wrapped as a ConfigMap for Rancher's Import YAML.
+# Equivalent to: kubectl -n land-api create configmap land-api-mapping --from-file=mapping.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: land-api-mapping
+  namespace: land-api
+data:
+  mapping.yaml: |
+    land:
+      table: g2p_land_information
+      id_column: id
+      land_id_column: land_id
+      partner_column: partner_id
+      status_column: integration_status
+      pending_statuses: [null, invalid]
+      valid_status: valid
+      invalid_status: invalid
+      write_date_column: write_date
+
+    partner:
+      table: res_partner
+      id_column: id
+      farmer_id_column: farmer_id
+
+    land_fields:
+      - source: geometryWkt
+        column: polygon_data
+        transform: coordinates
+        required: true
+
+      - source: parcelArea
+        column: total_land_area
+        transform: number
+        unit: ha
+
+      - source: landUse
+        column: current_land_use
+        transform: text
+
+    partner_fields:
+      - source: $centroid.lat
+        column: partner_latitude
+        transform: coordinate
+
+      - source: $centroid.lng
+        column: partner_longitude
+        transform: coordinate
+
+      - source: rights.0.party.isorphan
+        column: is_orphan
+        transform: yes_no

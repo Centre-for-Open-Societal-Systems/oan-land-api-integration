@@ -1,0 +1,15 @@
+# The registry's Partner API as the local stack ships it has no approval engine (AWE)
+# settings. A change request from a partner is then created without an approval task, and
+# nobody can ever approve it. These are the settings its Celery worker already has.
+services:
+  farmer-registry-partner-api:
+    image: farmer-upstream-trial/partner-api:rc544-coss-dci  # registry-partner-api.Dockerfile
+    environment:
+      REGISTRY_PARTNER_API_AWE_ENABLED: "true"
+      REGISTRY_PARTNER_API_AWE_BASE_URL: http://awe:8000
+      REGISTRY_PARTNER_API_AWE_DEFAULT_CALLBACK_URL: http://farmer-registry-staff-api:8000/awe/webhooks/decision
+      REGISTRY_PARTNER_API_AWE_CALLBACK_SECRET_ID: ${AWE_CALLBACK_SECRET_ID:?}
+      REGISTRY_CELERY_WORKERS_AWE_ENABLED: "true"
+      REGISTRY_CELERY_WORKERS_AWE_TOKEN_URL: http://keycloak:8080/realms/farmer/protocol/openid-connect/token
+      REGISTRY_CELERY_WORKERS_AWE_CLIENT_ID: ${AWE_CLIENT_ID:?}
+      REGISTRY_CELERY_WORKERS_AWE_CLIENT_SECRET: ${AWE_CLIENT_SECRET:?}

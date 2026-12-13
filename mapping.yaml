@@ -1,0 +1,98 @@
+# Which NRLAIS data points go where, and the registry schema they land in.
+#
+# This file is the ONLY thing the service takes from the Gen1 Odoo module: the
+# list of data points its fetch_land_records() reads out of a parcel payload.
+# Nothing else about that module is carried over -- no ORM, no per-record
+# request loop, no "any exception means invalid" handling. The service talks to
+# the database directly, and every table, column and status value below is a
+# setting you can change here without touching Python.
+#
+# Point the service at a different file with LAND_SVC_MAPPING_FILE, or mount
+# this one as a ConfigMap (see k8s.yaml).
+
+# ---------------------------------------------------------------------------
+# The land table: what to look up, and how "done" is recorded.
+# ---------------------------------------------------------------------------
+land:
+  table: oan_land_enrichment_candidates   # the registry's read-only view
+  id_column: land_internal_record_id
+  land_id_column: land_id          # holds a UPID *or* an adjudication id
+  partner_column: farmer_internal_record_id
+  # Copied into the failure ledger so a failure names its farmer.
+  farmer_id_column: farmer_id
+  status_column: nrlais_status
+  checked_at_column: nrlais_checked_at
+  # Rows to enrich. `null` = never attempted; it is always processed first.
+  pending_statuses: [null, invalid]
+  valid_status: valid
+  invalid_status: invalid
+  # The registry section the change requests are made on.
+  section_id: farmer_lands
+
+# ---------------------------------------------------------------------------
+# Data points. `source` is a path into the parcel payload; dotted, with numeric
+# segments indexing lists. Two computed sources are available once the geometry
+# parses: $centroid.lat and $centroid.lng.
+#
+# transform:
+#   text          as-is, blank treated as absent
+#   area          positive number as a plain decimal string
+#   area_unit     `unit`, sent only when the area is usable
+#   geojson       geometry WKT -> GeoJSON geometry, [lng, lat] WGS84
+#   shape_type    geometry WKT -> POLYGON or MULTIPOLYGON
+#   coordinate    a single float degree value
+#   crosswalk     looked up in `values`; an unlisted value is not sent
+#   boolean       truthy/falsy of any shape -> true/false
+#
+# An absent or unparseable source never clears an existing value; it is logged
+# in the failure ledger instead (reason_code missing_geometry / geometry_error).
+# ---------------------------------------------------------------------------
+land_fields:
+  - source: geometryWkt
+    column: shape_coordinates_json
+    transform: geojson
+    required: true               # its absence is worth recording as a failure
+
+  - source: geometryWkt
+    column: shape_type
+    transform: shape_type
+
+  - source: parcelArea           # m2; the registry derives hectares itself
+    column: land_size
+    transform: area
+
+  - source: parcelArea
+    column: unit
+    transform: area_unit
+    unit: SQUARE_METER
+
+  - source: landUse
+    column: current_land_use
+    transform: crosswalk         # the registry's CurrentLandUseEnum
+    values:
+      Annual Crop: AGRICULTURAL
+      Perennial Crop: AGRICULTURAL
+      Agriculture: AGRICULTURAL
+      Agricultural: AGRICULTURAL
+      Grazing: GRAZING
+      Forest: FOREST
+      Residential: RESIDENTIAL
+
+# Farmer fields, sent only on intake (POST /v1/lookups). The farmer's latitude
+# and longitude are never sent: they keep the GPS point collected on the form.
+partner_fields:
+  - source: rights.0.party.isorphan
+    column: is_orphan
+    transform: boolean
+    # The flag is read from the first right only. A parcel with several rights
+    # holders resolves it from whichever the API returns first.
+
+# ---------------------------------------------------------------------------
+# Optional woreda scope. LAND_SVC_WOREDA (comma separated codes or names,
+# empty = every woreda) is matched against `match_columns` of the `level` entry
+# in the farmer's geo hierarchy.
+# ---------------------------------------------------------------------------
+woreda:
+  hierarchy_column: farmer_geo_code_hierarchy_json
+  level: woreda
+  match_columns: [level_value_id, level_value_mnemonic]

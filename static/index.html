@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NRLAIS Integration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --brand-green:#009147; --brand-lime:#91AC34; --brand-sky:#6FCCDD;
+    --brand-orange:#FAAB19; --brand-yellow:#FFDB00; --brand-red:#DB2727; --brand-stone:#625641;
+    --background:#FBF8F1; --foreground:#2A2418;
+    --card:#FFFFFF; --secondary:#FFF6D6; --muted:#F1ECDF; --muted-foreground:#6b6250;
+    --border:#E8E1CE; --radius:.5rem;
+    --font-display:"Fraunces","Noto Serif Ethiopic",Georgia,serif;
+    --font-sans:"Plus Jakarta Sans","Noto Sans Ethiopic",ui-sans-serif,system-ui,sans-serif;
+  }
+  * { box-sizing:border-box; border-color:var(--border); }
+  html,body { margin:0; }
+  body {
+    background:var(--background); color:var(--foreground); font-family:var(--font-sans);
+    font-size:15px; line-height:1.5; font-feature-settings:"ss01","cv11"; -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3 { font-family:var(--font-display); letter-spacing:-.02em; margin:0; font-weight:600; }
+  button,input,select { font:inherit; }
+  button { cursor:pointer; }
+  .num { font-variant-numeric:tabular-nums; }
+  .eyebrow { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.18em; color:var(--muted-foreground); }
+  .muted { color:var(--muted-foreground); }
+  .sm { font-size:13px; }
+
+  header.top {
+    position:sticky; top:0; z-index:20; border-bottom:1px solid var(--border);
+    background:color-mix(in srgb, var(--background) 85%, transparent); backdrop-filter:blur(10px);
+  }
+  header.top .in { max-width:1400px; margin:0 auto; display:flex; align-items:center; gap:16px; padding:14px 24px; }
+  .logo { width:44px; height:44px; border-radius:12px; display:grid; place-items:center;
+          background:var(--brand-green); color:#fff; font-family:var(--font-display); font-size:20px; font-weight:700; }
+  .spacer { margin-left:auto; }
+  .btn { border-radius:8px; padding:9px 14px; font-size:14px; font-weight:600; border:1px solid var(--border); background:var(--card); color:var(--foreground); }
+  .btn:hover { background:var(--muted); }
+  .btn.primary { background:var(--brand-green); color:#fff; border-color:transparent; }
+  .btn.primary:hover { filter:brightness(1.1); background:var(--brand-green); }
+  .btn.danger { color:var(--brand-red); }
+  .btn.danger:hover { background:color-mix(in srgb, var(--brand-red) 10%, transparent); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+
+  .wrap { max-width:1400px; margin:0 auto; padding:32px 24px 96px; }
+
+  .hero-grid { display:grid; gap:24px; grid-template-columns:1.4fr 1fr; }
+  @media (max-width:1000px) { .hero-grid { grid-template-columns:1fr; } }
+  .hero {
+    position:relative; overflow:hidden; border-radius:14px; padding:32px;
+    background:var(--brand-green); color:#fff; box-shadow:0 10px 30px -12px rgba(0,145,71,.45);
+  }
+  .hero .orb { position:absolute; border-radius:999px; filter:blur(40px); }
+  .hero .orb.a { width:260px; height:260px; right:-64px; top:-64px; background:var(--brand-lime); opacity:.4; }
+  .hero .orb.b { width:224px; height:224px; right:40px; bottom:-80px; background:var(--brand-sky); opacity:.3; }
+  .hero .content { position:relative; }
+  .hero h1 { font-size:44px; line-height:1.05; margin-top:8px; color:#fff; }
+  @media (max-width:640px) { .hero h1 { font-size:32px; } }
+  .hero p { margin:12px 0 0; max-width:620px; color:rgba(255,255,255,.88); }
+  .hero .eyebrow { color:rgba(255,255,255,.82); }
+  .hero .acts { display:flex; flex-wrap:wrap; gap:12px; margin-top:22px; }
+  .hero .acts .btn { background:rgba(255,255,255,.14); color:#fff; border-color:rgba(255,255,255,.28); backdrop-filter:blur(4px); }
+  .hero .acts .btn:hover { background:rgba(255,255,255,.24); }
+  .hero .acts .btn.solid { background:#fff; color:var(--brand-green); border-color:transparent; }
+
+  .card { border:1px solid var(--border); background:var(--card); border-radius:14px; box-shadow:0 1px 2px rgba(42,36,24,.04); }
+  .card .pad { padding:22px; }
+  .card h2 { font-size:20px; }
+
+  .attention { display:flex; flex-direction:column; gap:12px; margin-top:16px; }
+  .reason-row { display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:10px; background:var(--background); padding:12px 14px; }
+  .reason-row .dot { width:10px; height:10px; border-radius:999px; flex:none; }
+  .reason-row .grow { flex:1; min-width:0; }
+  .reason-row b { display:block; font-weight:600; }
+  .chip-count { border-radius:999px; padding:4px 12px; font-size:13px; font-weight:600; }
+
+  .stats { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); margin-top:28px; }
+  .stat { border:1px solid var(--border); background:var(--card); border-radius:14px; padding:20px; box-shadow:0 1px 2px rgba(42,36,24,.04); }
+  .stat .ic { width:38px; height:38px; border-radius:10px; display:grid; place-items:center; margin-bottom:12px; font-size:18px; }
+  .stat .v { font-family:var(--font-display); font-size:32px; font-weight:600; line-height:1; }
+  .stat .lbl { font-weight:600; margin-top:6px; }
+  .stat .sub { font-size:13px; color:var(--muted-foreground); margin-top:2px; }
+
+  .track { height:12px; border-radius:999px; background:var(--muted); overflow:hidden; display:flex; margin-top:18px; }
+  .track span { height:100%; }
+  .legend { display:flex; flex-wrap:wrap; gap:16px; margin-top:12px; font-size:13px; color:var(--muted-foreground); }
+  .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; margin-right:6px; }
+
+  section { margin-top:28px; }
+  .head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:16px; }
+  .search { display:flex; align-items:center; gap:10px; border:1px solid var(--border); background:var(--background);
+            border-radius:10px; padding:11px 16px; width:100%; max-width:420px; }
+  .search:focus-within { box-shadow:0 0 0 2px color-mix(in srgb, var(--brand-green) 45%, transparent); }
+  .search input { flex:1; border:0; background:transparent; outline:none; font-size:15px; min-width:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:20px; }
+  .chip { border:1px solid var(--border); background:var(--card); border-radius:999px; padding:7px 14px; font-size:13px; font-weight:600; color:var(--muted-foreground); }
+  .chip:hover { background:var(--muted); }
+  .chip.on { background:var(--brand-green); color:#fff; border-color:transparent; }
+  select.plain { border:1px solid var(--border); background:var(--card); border-radius:999px; padding:7px 14px; font-size:13px; font-weight:600; color:var(--muted-foreground); }
+
+  .tablewrap { margin-top:20px; border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; }
+  thead th { background:var(--muted); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em;
+             color:var(--muted-foreground); text-align:left; padding:12px 18px; white-space:nowrap; }
+  tbody td { padding:14px 18px; border-top:1px solid var(--border); vertical-align:top; }
+  tbody tr:hover { background:color-mix(in srgb, var(--secondary) 45%, transparent); }
+  .idcell { display:flex; align-items:center; gap:12px; }
+  .avatar { width:38px; height:38px; border-radius:10px; flex:none; display:grid; place-items:center;
+            font-size:12px; font-weight:700; color:#fff; }
+  .idcell .t { min-width:0; }
+  .idcell .t b { display:block; font-weight:600; word-break:break-all; }
+
+  .pill { display:inline-block; border-radius:999px; padding:4px 12px; font-size:13px; font-weight:600; white-space:nowrap; }
+  .tag { display:inline-block; border-radius:8px; padding:3px 10px; font-size:12px; font-weight:600;
+         background:var(--muted); color:var(--muted-foreground); }
+  .detail { max-width:340px; font-size:13px; color:var(--muted-foreground); }
+  .detail b { color:var(--foreground); }
+
+  .foot { display:flex; align-items:center; gap:12px; padding:16px 18px; border-top:1px solid var(--border); background:var(--background); }
+  .empty { padding:56px 20px; text-align:center; color:var(--muted-foreground); }
+  .toast { position:fixed; right:22px; bottom:22px; z-index:60; padding:13px 20px; border-radius:12px; font-weight:600;
+           background:var(--foreground); color:#fff; box-shadow:0 12px 30px -12px rgba(42,36,24,.5);
+           opacity:0; transform:translateY(10px); transition:.24s; pointer-events:none; }
+  .toast.show { opacity:1; transform:none; }
+  .toast.err { background:var(--brand-red); }
+  .toast.ok { background:var(--brand-green); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="in">
+    <div class="logo">L</div>
+    <div>
+      <div class="eyebrow" id="scope">Farmer Registry</div>
+      <div style="font-family:var(--font-display);font-size:20px;font-weight:600">Land Enrichment</div>
+    </div>
+    <div class="spacer"></div>
+    <label class="sm muted" style="display:flex;align-items:center;gap:8px">
+      <input type="checkbox" id="auto" checked> auto-refresh
+    </label>
+    <div class="sm muted" id="stamp" style="text-align:right"></div>
+    <button class="btn" id="refresh">Refresh</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section class="hero-grid" style="margin-top:0">
+    <div class="hero">
+      <div class="orb a"></div><div class="orb b"></div>
+      <div class="content">
+        <div class="eyebrow">NRLAIS lookups</div>
+        <h1 id="heroTitle">Loading…</h1>
+        <p id="heroText"></p>
+        <div class="track" id="track"></div>
+        <div class="legend" id="legend" style="color:rgba(255,255,255,.85)"></div>
+        <div class="acts">
+          <button class="btn solid" id="retryDead">Retry the ones that gave up</button>
+          <button class="btn" id="retryAll">Retry every failure</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card pad">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <h2>Needs attention</h2>
+        <span class="chip-count" id="openCount" style="background:color-mix(in srgb,var(--brand-orange) 15%,transparent);color:var(--brand-orange)">—</span>
+      </div>
+      <div class="sm muted" style="margin-top:4px">Open failures, newest reasons first</div>
+      <div class="attention" id="attention"></div>
+    </div>
+  </section>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="card pad">
+    <div class="head">
+      <div>
+        <h2>By woreda</h2>
+        <div class="sm muted">Where the queued land IDs come from</div>
+      </div>
+    </div>
+    <div class="tablewrap" style="max-height:300px;overflow:auto"><table id="woredas"></table></div>
+  </section>
+
+  <section class="card pad">
+    <div class="head">
+      <div>
+        <h2>Coverage by ID prefix</h2>
+        <div class="sm muted">Which land-ID prefixes NRLAIS actually resolves</div>
+      </div>
+    </div>
+    <div class="tablewrap" style="max-height:300px;overflow:auto"><table id="prefixes"></table></div>
+  </section>
+
+  <section class="card pad">
+    <div class="head">
+      <div>
+        <h2>Land IDs</h2>
+        <div class="sm muted" id="count">—</div>
+      </div>
+      <label class="search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted-foreground)">
+          <circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="q" placeholder="Search land ID, farmer ID or partner ID…">
+      </label>
+    </div>
+
+    <div class="chips" id="chips"></div>
+    <div class="chips" style="margin-top:10px">
+      <select class="plain" id="woredaFilter"><option value="">All woredas</option></select>
+      <select class="plain" id="reason"><option value="">All reasons</option></select>
+      <select class="plain" id="order">
+        <option value="updated_at">Last updated</option>
+        <option value="created_at">First requested</option>
+        <option value="land_id">Land ID</option>
+      </select>
+    </div>
+
+    <div class="tablewrap">
+      <table id="rows"></table>
+      <div class="foot">
+        <button class="btn" id="prev">Previous</button>
+        <button class="btn" id="next">Next</button>
+        <span class="sm muted" id="page"></span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const fmt = n => (n === null || n === undefined) ? "—" : Number(n).toLocaleString();
+const C = { green:"#009147", lime:"#91AC34", sky:"#6FCCDD", orange:"#FAAB19",
+            yellow:"#FFDB00", red:"#DB2727", stone:"#625641" };
+const STATES = ["valid","awaiting","invalid","pending","claimed","rejected","dead","skipped"];
+const STATE_COLOR = { valid:C.green, invalid:C.red, pending:C.orange, claimed:C.sky, dead:"#8f1c1c", skipped:C.stone, awaiting:C.sky, rejected:"#8f1c1c" };
+const STATE_LABEL = { valid:"matched", invalid:"not found", pending:"pending", claimed:"in flight", dead:"gave up", skipped:"skipped", awaiting:"awaiting approval", rejected:"rejected" };
+const REASON_COLOR = { not_found:C.stone, ambiguous_adjudication_id:C.orange, http_error:C.red,
+                       geometry_error:C.lime, missing_geometry:C.sky, write_error:C.red };
+let page = 0, limit = 50, state = "", busy = false;
+
+const tint = (c, pct) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+async function getJSON(p) {
+  const r = await fetch(p, { headers:{ Accept:"application/json" } });
+  if (!r.ok) throw new Error(p + " → " + r.status);
+  return r.json();
+}
+async function postJSON(p) {
+  const r = await fetch(p, { method:"POST" });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(b.detail || (p + " → " + r.status));
+  return b;
+}
+function toast(msg, kind) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "toast show " + (kind || "ok");
+  setTimeout(() => t.className = "toast", 3400);
+}
+function when(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso + (iso.endsWith("Z") ? "" : "Z"));
+  const m = Math.round((Date.now() - d.getTime()) / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return m + " min ago";
+  if (m < 1440) return Math.round(m / 60) + " hr ago";
+  return Math.round(m / 1440) + " days ago";
+}
+function countUp(el, target) {
+  const from = Number(el.dataset.v || 0);
+  if (from === target) { el.textContent = fmt(target); return; }
+  const t0 = performance.now();
+  const tick = now => {
+    const p = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = fmt(Math.round(from + (target - from) * e));
+    if (p < 1) requestAnimationFrame(tick); else el.dataset.v = target;
+  };
+  requestAnimationFrame(tick);
+}
+/* colour a land id consistently, the way the visitor avatars do */
+function avatarColor(id) {
+  const keys = Object.values(C);
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  return keys[h % keys.length];
+}
+function initials(landId) {
+  const parts = String(landId).split("/").filter(Boolean);
+  if (parts.length >= 2) return (parts[0].slice(0, 2) + parts[1].slice(0, 1)).toUpperCase();
+  return String(landId).slice(0, 3).toUpperCase();
+}
+
+function renderStats(s) {
+  const b = s.by_state, done = s.done || 0, total = s.total || 1;
+  const decided = (b.valid + b.invalid) || 0;
+  const rate = decided ? Math.round(1000 * b.valid / decided) / 10 : 0;
+
+  $("#heroTitle").textContent = `${fmt(b.valid)} parcels matched`;
+  $("#heroText").textContent =
+    `${fmt(s.enriched_records)} land records enriched from ${fmt(done)} of ${fmt(s.total)} land IDs looked up so far. ` +
+    (b.pending ? `${fmt(b.pending)} still queued.` : `The queue is clear.`);
+  const age = s.age_seconds === undefined ? null : s.age_seconds;
+  $("#stamp").innerHTML =
+    `snapshot ${age === null ? when(s.generated_at) : (age < 60 ? age + "s old" : Math.round(age/60) + " min old")}` +
+    `<br>${fmt((s.throughput||{}).last_hour||0)} in the last hour`;
+
+  $("#track").innerHTML = STATES.map(st =>
+    `<span title="${STATE_LABEL[st]} ${fmt(b[st]||0)}" style="width:${(100*(b[st]||0)/total).toFixed(2)}%;background:${STATE_COLOR[st]}"></span>`).join("");
+  $("#legend").innerHTML = STATES.filter(st => b[st]).map(st =>
+    `<span><i style="background:${STATE_COLOR[st]}"></i>${STATE_LABEL[st]} <b class="num">${fmt(b[st])}</b></span>`).join("");
+
+  const cards = [
+    { c:C.green,  ic:"✓", label:"Matched",   v:b.valid,   sub:`${rate}% of decided lookups` },
+    { c:C.stone,  ic:"○", label:"Not found", v:b.invalid, sub:"no parcel at NRLAIS" },
+    { c:C.orange, ic:"⋯", label:"Pending",   v:b.pending, sub:`${fmt(b.claimed)} in flight` },
+    { c:C.red,    ic:"!", label:"Gave up",   v:b.dead,    sub:"retries exhausted" },
+    { c:C.sky,    ic:"↻", label:"Last hour", v:(s.throughput||{}).last_hour||0, sub:`${fmt((s.throughput||{}).last_10min||0)} in 10 min` },
+    { c:C.lime,   ic:"≡", label:"Processed", v:done,      sub:`of ${fmt(s.total)} land IDs` },
+  ];
+  const host = $("#stats");
+  if (host.children.length !== cards.length) {
+    host.innerHTML = cards.map((c, i) => `
+      <div class="stat">
+        <div class="ic" style="background:${tint(c.c,15)};color:${c.c}">${c.ic}</div>
+        <div class="v num" id="sv-${i}" data-v="0">0</div>
+        <div class="lbl">${c.label}</div>
+        <div class="sub" id="ss-${i}"></div>
+      </div>`).join("");
+  }
+  cards.forEach((c, i) => { countUp($("#sv-" + i), c.v || 0); $("#ss-" + i).textContent = c.sub; });
+
+  const open = (s.reasons || []).reduce((a, r) => a + r.n, 0);
+  $("#openCount").textContent = fmt(open) + " open";
+  $("#attention").innerHTML = (s.reasons || []).map(r => {
+    const col = REASON_COLOR[r.reason_code] || C.stone;
+    return `<div class="reason-row">
+      <span class="dot" style="background:${col}"></span>
+      <div class="grow"><b>${r.reason_code.replace(/_/g, " ")}</b>
+        <span class="sm muted">${REASON_HELP[r.reason_code] || ""}</span></div>
+      <span class="chip-count" style="background:${tint(col,14)};color:${col}">${fmt(r.n)}</span>
+      <button class="btn sm" data-reason="${r.reason_code}">View</button>
+    </div>`;
+  }).join("") || `<div class="reason-row" style="justify-content:center"><span class="muted sm">Nothing failing right now</span></div>`;
+  document.querySelectorAll("[data-reason]").forEach(b => b.onclick = () => {
+    $("#reason").value = b.dataset.reason; page = 0; load();
+    document.querySelector("#rows").scrollIntoView({ behavior:"smooth", block:"center" });
+  });
+
+  const wsel = $("#woredaFilter"), wkeep = wsel.value;
+  wsel.innerHTML = '<option value="">All woredas</option>' +
+    (s.by_woreda || []).map(w =>
+      `<option value="${w.woreda}">${w.woreda} (${fmt(w.total)})</option>`).join("");
+  wsel.value = wkeep;
+
+  $("#woredas").innerHTML =
+    `<thead><tr><th>Woreda</th><th>Matched</th><th>Not found</th><th>Pending</th></tr></thead><tbody>` +
+    ((s.by_woreda || []).map(w => `<tr>
+        <td><b>${w.woreda}</b></td>
+        <td class="num" style="color:${w.matched ? C.green : "inherit"};font-weight:${w.matched ? 700 : 400}">${fmt(w.matched)}</td>
+        <td class="num muted">${fmt(w.not_found)}</td>
+        <td class="num muted">${fmt(w.pending)}</td>
+      </tr>`).join("") || `<tr><td colspan="4" class="empty">Nothing queued yet</td></tr>`) + "</tbody>";
+
+  const sel = $("#reason"), keep = sel.value;
+  sel.innerHTML = '<option value="">All reasons</option>' +
+    (s.reasons || []).map(r => `<option value="${r.reason_code}">${r.reason_code.replace(/_/g," ")} (${fmt(r.n)})</option>`).join("");
+  sel.value = keep;
+
+  const chips = [["", "Everything", s.total]].concat(STATES.map(st => [st, STATE_LABEL[st], b[st] || 0]));
+  $("#chips").innerHTML = chips.map(([v, label, n]) =>
+    `<button class="chip ${state === v ? "on" : ""}" data-state="${v}">${label} <span class="num">${fmt(n)}</span></button>`).join("");
+  document.querySelectorAll("[data-state]").forEach(b => b.onclick = () => { state = b.dataset.state; page = 0; load(); });
+}
+
+const REASON_HELP = {
+  not_found: "NRLAIS has no parcel with this id",
+  ambiguous_adjudication_id: "the id matches several parcels",
+  http_error: "the API did not answer",
+  geometry_error: "parcel found, geometry unusable",
+  missing_geometry: "parcel found, no geometry sent",
+  write_error: "could not write to the registry",
+};
+
+function renderPrefixes(d) {
+  $("#prefixes").innerHTML =
+    `<thead><tr><th>Prefix</th><th>Matched</th><th>Not found</th><th style="width:40%">Share matched</th></tr></thead><tbody>` +
+    (d.rows.map(r => {
+      const tot = (r.matched || 0) + (r.not_found || 0) || 1;
+      const pct = 100 * (r.matched || 0) / tot;
+      return `<tr>
+        <td><b>${r.prefix || "—"}</b></td>
+        <td class="num" style="color:${r.matched ? C.green : "inherit"};font-weight:${r.matched ? 700 : 400}">${fmt(r.matched)}</td>
+        <td class="num muted">${fmt(r.not_found)}</td>
+        <td><div class="track" style="margin:0;height:8px"><span style="width:${pct.toFixed(1)}%;background:${C.green}"></span></div></td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="4" class="empty">Nothing processed yet</td></tr>`) + "</tbody>";
+}
+
+function renderRows(d) {
+  $("#count").textContent = fmt(d.total) + " land IDs match this view";
+  $("#page").textContent = d.total ? `${d.offset + 1}–${Math.min(d.offset + d.limit, d.total)} of ${fmt(d.total)}` : "";
+  $("#prev").disabled = d.offset === 0;
+  $("#next").disabled = d.offset + d.limit >= d.total;
+
+  $("#rows").innerHTML = `<thead><tr>
+      <th>Land ID</th><th>Woreda</th><th>Requested</th><th>Updated</th><th>Status</th>
+      <th>Matched by</th><th>Records</th><th>Farmer</th><th>Detail</th><th></th>
+    </tr></thead><tbody>` +
+    (d.rows.map(r => {
+      const col = STATE_COLOR[r.state] || C.stone;
+      return `<tr>
+        <td><div class="idcell">
+          <span class="avatar" style="background:${avatarColor(r.land_id)}">${initials(r.land_id)}</span>
+          <span class="t"><b>${r.land_id}</b><span class="sm muted">#${r.id}</span></span>
+        </div></td>
+        <td class="sm">${r.woreda ? `<span class="tag">${r.woreda}</span>` : '<span class="muted">—</span>'}</td>
+        <td class="sm muted">${when(r.created_at)}</td>
+        <td class="sm muted">${when(r.updated_at)}</td>
+        <td><span class="pill" style="background:${tint(col,14)};color:${col}">${STATE_LABEL[r.state] || r.state}</span></td>
+        <td>${r.matched_by ? `<span class="tag" style="background:${tint(C.green,14)};color:${C.green}">${r.matched_by}</span>`
+                           : '<span class="sm muted">—</span>'}</td>
+        <td class="num">${fmt(r.record_count)}</td>
+        <td class="sm">${r.farmers || (r.partners ? `<span class="muted">partner ${r.partners}</span>` : '<span class="muted">—</span>')}</td>
+        <td class="detail">${r.reason_code
+            ? `<b>${r.reason_code.replace(/_/g," ")}</b><br>${(r.reason || "").slice(0,110)}`
+            : (r.last_error ? (r.last_error).slice(0,110) : "—")}
+          ${r.attempts ? `<div class="sm muted">attempt ${r.attempts} of ${r.max_attempts}</div>` : ""}</td>
+        <td><button class="btn" data-retry="${r.id}">Retry</button></td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="10" class="empty">No land IDs match this view</td></tr>`) + "</tbody>";
+
+  document.querySelectorAll("[data-retry]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const res = await postJSON(`/api/records/${b.dataset.retry}/retry`);
+      toast(`${res.land_id} queued for another look`);
+      await load(true);
+    } catch (e) { toast(e.message, "err"); b.disabled = false; }
+  });
+}
+
+function query() {
+  const p = new URLSearchParams({ limit, offset: page * limit, order: $("#order").value });
+  if ($("#q").value.trim()) p.set("q", $("#q").value.trim());
+  if (state) p.set("state", state);
+  if ($("#reason").value) p.set("reason", $("#reason").value);
+  if ($("#woredaFilter").value) p.set("woreda", $("#woredaFilter").value);
+  return p.toString();
+}
+async function load(fresh) {
+  if (busy) return;
+  busy = true;
+  try {
+    // a retry has just changed the queue, so bypass the stored snapshot once -
+    // otherwise the KPIs would not move until Beat's next refresh
+    const [s, r] = await Promise.all([
+      getJSON("/api/stats" + (fresh ? "?fresh=1" : "")), getJSON("/api/records?" + query()),
+    ]);
+    renderStats(s);
+    renderPrefixes({ rows: s.prefixes || [] });   // same snapshot, no extra query
+    renderRows(r);
+  } catch (e) { toast(e.message, "err"); }
+  finally { busy = false; }
+}
+
+$("#refresh").onclick = () => load(true);
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter") { page = 0; load(); } });
+let typing; $("#q").addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(() => { page = 0; load(); }, 400); });
+["reason","order","woredaFilter"].forEach(id => $("#" + id).onchange = () => { page = 0; load(); });
+$("#prev").onclick = () => { if (page > 0) { page--; load(); } };
+$("#next").onclick = () => { page++; load(); };
+$("#retryDead").onclick = async () => {
+  if (!confirm("Look up every land ID that gave up after repeated API failures?")) return;
+  try { const r = await postJSON("/api/retry?states=dead"); toast(`${fmt(r.requeued)} queued again`); await load(true); }
+  catch (e) { toast(e.message, "err"); }
+};
+$("#retryAll").onclick = async () => {
+  if (!confirm("Look up every failed land ID again, including the ones NRLAIS said it does not have?")) return;
+  try { const r = await postJSON("/api/retry?states=invalid,dead"); toast(`${fmt(r.requeued)} queued again`); await load(true); }
+  catch (e) { toast(e.message, "err"); }
+};
+getJSON("/api/config").then(c => {
+  $("#scope").textContent = c.woreda && c.woreda.length
+    ? "Woreda " + c.woreda.join(", ")
+    : "All woredas";
+}).catch(() => {});
+
+setInterval(() => { if ($("#auto").checked) load(); }, 15000);
+load();
+</script>
+</body>
+</html>

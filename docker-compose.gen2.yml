@@ -1,0 +1,58 @@
+# Joins this service to the local Gen2 registry (farmer-upstream-*). Used together with
+# docker-compose.yml: local/setup_gen2.sh puts both in COMPOSE_FILE in .env.
+
+x-join: &join
+  networks: [default, registry]
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
+# The registry's network has a container that answers to "redis" too. Use a name only
+# ours has, or the workers may put their tasks in the registry's Redis.
+x-broker: &broker
+  LAND_SVC_BROKER_URL: redis://land-redis:6379/0
+  LAND_SVC_RESULT_BACKEND: redis://land-redis:6379/0
+
+services:
+  redis:
+    networks:
+      default:
+        aliases: [land-redis]
+
+  worker:
+    <<: *join
+    environment: *broker
+
+  beat:
+    <<: *join
+    environment: *broker
+
+  cli:
+    <<: *join
+    environment: *broker
+
+  # Dashboard and POST /v1/lookups: http://localhost:8020
+  api:
+    <<: *join
+    extends:
+      file: docker-compose.yml
+      service: beat
+    environment:
+      <<: *broker
+      ROLE: api
+    ports:
+      - "127.0.0.1:${LAND_SVC_API_HOST_PORT:-8020}:8000"
+
+  # Stands in for NRLAIS until there is a real URL and key.
+  mock-nrlais:
+    build: .
+    entrypoint: ["python", "-u", "/mock/mock_nrlais.py"]
+    environment:
+      MOCK_API_KEY: ${LAND_SVC_NRLAIS_API_KEY}
+    volumes:
+      - ./local/mock_nrlais.py:/mock/mock_nrlais.py:ro
+    restart: unless-stopped
+
+networks:
+  registry:
+    external: true
+    name: farmer-upstream-trial
