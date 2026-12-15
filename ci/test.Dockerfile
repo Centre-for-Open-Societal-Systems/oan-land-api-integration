@@ -13,8 +13,9 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY requirements.txt ./
+# httpx: FastAPI's TestClient (tests/test_api.py, test_registry.py, test_woreda_analytics.py); test-only.
 RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt "httpx==0.28.1"
 COPY . .
 
 RUN useradd --create-home tester && chown -R tester /app
