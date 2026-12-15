@@ -1,0 +1,27 @@
+# Dev: namespace farmer-services, next to oan-pula-integration, the dev Farmer Registry (namespace
+# farmer, release farmer-registry) and the Commons services (namespace commons). Credentials are in the
+# Secret oan-land-api-integration (docs/DEPLOYMENT.md), never here.
+env:
+  # NRLAIS public API, spec V1.2: <host>/pub-api/v1 (the version is in the path, no ?version=). Take the
+  # host from the registry's narlis_integration row, not its end_point_url. Until this and
+  # LAND_SVC_NRLAIS_API_KEY are set, the pods run and every lookup task fails with "Missing required env vars".
+  LAND_SVC_NRLAIS_BASE_URL: ""
+  LAND_SVC_PARTNER_API_URL: http://farmer-registry-partner-api.farmer.svc.cluster.local
+  LAND_SVC_PARTNER_SENDER_ID: nrlais-land-partner
+  LAND_SVC_PARTNER_SIGNING_KID: nrlais-dev-1
+  LAND_SVC_STAFF_API_URL: http://farmer-registry-staff-portal-api.farmer.svc.cluster.local
+  # The realm the registry's staff accounts are in on dev.
+  LAND_SVC_KEYCLOAK_TOKEN_URL: http://commons-keycloak.commons.svc.cluster.local/realms/staff/protocol/openid-connect/token
+  LAND_SVC_KEYCLOAK_CLIENT_ID: nrlais-reader
+  # The approver stays off until it is agreed; it must never be on in two services at once.
+  LAND_SVC_APPROVER_ENABLED: "false"
+  LAND_SVC_AWE_URL: http://commons-services-awe.commons.svc.cluster.local
+  LAND_SVC_APPROVER_TOKEN_URL: http://commons-keycloak.commons.svc.cluster.local/realms/staff/protocol/openid-connect/token
+  LAND_SVC_APPROVER_CLIENT_ID: nrlais-approver
+
+api:
+  ingress:
+    enabled: false
+
+postgres:
+  storage: 5Gi

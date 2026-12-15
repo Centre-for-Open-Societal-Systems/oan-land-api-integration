@@ -2,7 +2,10 @@
 .git
 __pycache__/
 *.py[cod]
-tests/
-k8s.yaml
-docker-compose.yml
+# tests/ and ci/ stay in the context: ci/test.Dockerfile builds the test image from it.
+k8s*.yaml
+docker-compose*.yml
 celerybeat-schedule*
+helm/
+docs/
+Jenkinsfile

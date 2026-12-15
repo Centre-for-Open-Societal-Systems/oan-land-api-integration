@@ -25,7 +25,6 @@ STUB_PORT = int(os.environ.get("STUB_PORT", "58080"))
 PG_HOST = os.environ.get("TEST_PG_HOST", "127.0.0.1")
 PG_PORT = int(os.environ.get("TEST_PG_PORT", "55432"))
 REDIS_PORT = int(os.environ.get("TEST_REDIS_PORT", "56379"))
-REDIS_CONTAINER = os.environ.get("TEST_REDIS_CONTAINER", "land-api-redis")
 
 STUB_URL = f"http://127.0.0.1:{STUB_PORT}"
 
