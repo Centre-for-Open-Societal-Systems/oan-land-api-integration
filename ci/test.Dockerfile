@@ -1,7 +1,8 @@
 # The test suite, as CI runs it: the service's requirements as the service image installs them, plus
 # the throwaway PostgreSQL, Redis and stub NRLAIS that tests/README.md describes, all in this one
-# container (ci/run_tests.sh starts them). initdb refuses root.
-FROM python:3.12-slim-bullseye
+# container (ci/run_tests.sh starts them). initdb refuses root. Debian 12 (bookworm): bullseye's
+# security packages are gone from deb.debian.org, so apt-get fails there with 404s.
+FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
