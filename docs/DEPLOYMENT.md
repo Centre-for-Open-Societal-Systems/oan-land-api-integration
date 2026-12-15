@@ -38,6 +38,13 @@ One multibranch Jenkins job reads the [`Jenkinsfile`](../Jenkinsfile).
 The ECR pull secret's CronJob also starts a short-lived pod every 6 hours. Nothing in the `farmer` or
 `commons` namespaces is changed by the pipeline.
 
+**Public route.** The release also owns the Istio VirtualService `oan-land-api-integration` for
+`nrlais.development.oanstaging.com` on the shared gateway `istio-system/development`, as the registries' charts
+do. The wildcard DNS, TLS and gateway already cover the name. It routes **only** `/v1/lookups` (which checks
+`X-API-Key`) to the API Service; every other path on the host gets 404. The dashboard and `/api/*` have no
+login, so they stay internal (oan-helm `docs/service-onboarding.md`): use `kubectl port-forward`. In-cluster
+callers such as the registry can keep using `http://oan-land-api-integration-api.farmer-services.svc.cluster.local:8000`.
+
 The service's own database is now the bundled PostgreSQL rather than a database on the registry's server;
 the registry database is only reached through `LAND_SVC_ODOO_DATABASE_URL`. The `k8s*.yaml` manifests at the
 repository root are the earlier hand-applied deployment (namespace `land-api`) and are not used here.
@@ -52,7 +59,11 @@ Done once, by an administrator.
    may pull from it (`ecr:GetAuthorizationToken` and pull): the release keeps its own pull secret,
    `oan-land-api-integration-ecr`, written by a hook Job before every install or upgrade and refreshed by a
    CronJob every 6 hours. The namespace `farmer-services` and the `farmer:farmer-ci` RoleBinding in it already
-   exist: `oan-pula-integration`'s `ci/k8s/farmer-services-deploy-rbac.yaml` made them, and nothing more is needed.
+   exist: `oan-pula-integration`'s `ci/k8s/farmer-services-deploy-rbac.yaml` made them. The release also creates
+   a VirtualService, which `farmer-ci`'s `admin` role covers only if Istio's roles are aggregated into it. Check:
+   `kubectl auth can-i create virtualservices.networking.istio.io -n farmer-services --as=system:serviceaccount:farmer:farmer-ci`.
+   If that says `no`, an administrator grants it in `farmer-services` (a Role on `networking.istio.io`
+   `virtualservices`), or deploy once with `--set virtualService.enabled=false`.
 
 **Deploying before the NRLAIS and registry keys exist.** If the Secret `oan-land-api-integration` is missing, the
 pipeline creates a starter one with what it can make itself: `POSTGRES_PASSWORD` and `LAND_SVC_LOOKUP_API_KEY`.

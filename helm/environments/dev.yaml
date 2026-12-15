@@ -19,9 +19,14 @@ env:
   LAND_SVC_APPROVER_TOKEN_URL: http://commons-keycloak.commons.svc.cluster.local/realms/staff/protocol/openid-connect/token
   LAND_SVC_APPROVER_CLIENT_ID: nrlais-approver
 
-api:
-  ingress:
-    enabled: false
+# https://nrlais.development.oanstaging.com/v1/lookups (API key). The wildcard DNS, TLS and the gateway
+# already cover the name; anything but /v1/lookups on it gets 404. The dashboard stays internal.
+virtualService:
+  enabled: true
+  host: nrlais.development.oanstaging.com
+  gateway: istio-system/development
+  paths:
+    - /v1/lookups
 
 postgres:
   storage: 5Gi

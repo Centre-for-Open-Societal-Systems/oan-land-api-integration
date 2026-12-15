@@ -68,12 +68,15 @@ api:
   service:
     type: ClusterIP
     port: 8000
-  ingress:
-    enabled: false
-    className: ""
-    host: ""
-    annotations: {}
-    tls: []
+
+# Public route through the shared Istio gateway (templates/virtualservice.yaml), as the other dev charts do.
+# paths: path prefixes routed to the API Service; empty routes the whole host. Only /v1/lookups checks an
+# API key, so the dashboard and /api/* must not be listed.
+virtualService:
+  enabled: false
+  host: ""
+  gateway: istio-system/development
+  paths: []
 
 # The NRLAIS lookups (queues land.lookup and land.control). One process: throughput is set by the 2s
 # request spacing, and concurrent requests are what NRLAIS rejects. More replicas add availability only.
