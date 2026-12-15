@@ -6,6 +6,5 @@ __pycache__/
 k8s*.yaml
 docker-compose*.yml
 celerybeat-schedule*
-helm/
 docs/
 Jenkinsfile

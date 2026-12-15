@@ -1,7 +1,9 @@
 // One multibranch job, as oan-pula-integration's and farmer-registry's. Every branch and pull request
 // is tested and built. Only develop (not a pull request) goes on to publish the image to ECR and deploy
 // it to dev, namespace farmer-services, next to oan-pula-integration and the dev Farmer Registry
-// (namespace farmer). What has to exist first is in docs/DEPLOYMENT.md.
+// (namespace farmer). The deploy uses the oan-helm chart charts/oan-nrlais-integration and its dev values
+// (environments/dev/values/oan-nrlais-integration.yaml), read from oan-helm OAN_HELM_REF.
+// What has to exist first is in docs/DEPLOYMENT.md.
 pipeline {
     agent any
     options {
@@ -17,6 +19,11 @@ pipeline {
         KUBECONFIG_CREDENTIAL = 'farmer-dev-kubeconfig'
         // The secret the chart reads its credentials from; CI only ever creates a starter one.
         APP_SECRET = 'oan-land-api-integration'
+        // The chart and the dev values live in oan-helm (public), not in this repository.
+        OAN_HELM_REPO = 'https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git'
+        OAN_HELM_REF = 'main'
+        HELM_CHART = 'charts/oan-nrlais-integration'
+        HELM_VALUES = 'environments/dev/values/oan-nrlais-integration.yaml'
     }
     stages {
         stage('Test') {
@@ -79,8 +86,16 @@ pipeline {
                         digest=$(aws ecr describe-images --region "$AWS_REGION" --repository-name "$ECR_REPOSITORY" \
                           --image-ids "imageTag=$IMAGE_TAG" --query 'imageDetails[0].imageDigest' --output text)
                         echo "published $image ($digest)"
+                        printf '%s' "$digest" > .image-digest
                         docker rmi "$image" >/dev/null || true
                     '''
+                    script {
+                        // The deploy (another agent) pins the image by this digest, as oan-helm does.
+                        env.IMAGE_DIGEST = readFile('.image-digest').trim()
+                        if (!(env.IMAGE_DIGEST ==~ /sha256:[0-9a-f]{64}/)) {
+                            error("Could not read the published image's digest: '${env.IMAGE_DIGEST}'")
+                        }
+                    }
                 }
             }
         }
@@ -124,12 +139,22 @@ pipeline {
                               ;;
                           esac
                         fi
-                        helm upgrade --install "$HELM_RELEASE" helm/oan-land-api-integration \
+                        # The chart and its dev values from oan-helm; mapping.yaml stays with the code.
+                        oan_helm="$WORKSPACE/.oan-helm"
+                        rm -rf "$oan_helm"
+                        git clone --quiet --depth 1 --branch "$OAN_HELM_REF" "$OAN_HELM_REPO" "$oan_helm"
+                        echo "oan-helm $OAN_HELM_REF at $(git -C "$oan_helm" rev-parse --short HEAD)"
+                        if [ ! -f "$oan_helm/$HELM_CHART/Chart.yaml" ] || [ ! -f "$oan_helm/$HELM_VALUES" ]; then
+                          echo "oan-helm $OAN_HELM_REF has no $HELM_CHART or $HELM_VALUES yet: merge the oan-helm chart first" >&2
+                          exit 1
+                        fi
+                        helm upgrade --install "$HELM_RELEASE" "$oan_helm/$HELM_CHART" \
                           --namespace "$HELM_NAMESPACE" \
-                          -f helm/environments/dev.yaml \
+                          -f "$oan_helm/$HELM_VALUES" \
                           --set-file mapping=mapping.yaml \
                           --set image.repository="$ECR_REGISTRY/$ECR_REPOSITORY" \
                           --set image.tag="$IMAGE_TAG" \
+                          --set image.digest="$IMAGE_DIGEST" \
                           --wait --timeout 10m
                         kubectl get pods -n "$HELM_NAMESPACE" -l app.kubernetes.io/instance="$HELM_RELEASE" -o wide
                     '''

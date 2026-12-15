@@ -19,10 +19,13 @@ One multibranch Jenkins job reads the [`Jenkinsfile`](../Jenkinsfile).
 * **Publish**: `aws-ecr-creds`, `ap-south-1`, repository `eoan/land-api-integration/land-api-service`, tag
   `<VERSION>-develop.<build>` ([`VERSION`](../VERSION)). [`ci/ecr_repository.py`](../ci/ecr_repository.py)
   creates the repository the first time, with immutable tags and scan on push.
-* **Deploy (dev)**: on the `oan-ci-deploy` agent with `farmer-dev-kubeconfig`, `helm upgrade --install` of
-  [`helm/oan-land-api-integration`](../helm/oan-land-api-integration) as release `oan-land-api-integration` in
-  namespace `farmer-services`, with [`helm/environments/dev.yaml`](../helm/environments/dev.yaml) and the
-  repository's [`mapping.yaml`](../mapping.yaml) (`--set-file mapping=mapping.yaml`).
+* **Deploy (dev)**: on the `oan-ci-deploy` agent with `farmer-dev-kubeconfig`, `helm upgrade --install` of the
+  oan-helm chart [`charts/oan-nrlais-integration`](https://github.com/Centre-for-Open-Societal-Systems/oan-helm/tree/main/charts/oan-nrlais-integration)
+  (read from oan-helm `main`, `OAN_HELM_REF` in the Jenkinsfile) as release `oan-land-api-integration` in namespace
+  `farmer-services`, with oan-helm's
+  [`environments/dev/values/oan-nrlais-integration.yaml`](https://github.com/Centre-for-Open-Societal-Systems/oan-helm/blob/main/environments/dev/values/oan-nrlais-integration.yaml),
+  this repository's [`mapping.yaml`](../mapping.yaml) (`--set-file mapping=mapping.yaml`) and the image just
+  published, by digest. Chart and dev settings change in oan-helm; code and mapping here.
 
 ## What gets installed in `farmer-services`
 
@@ -64,6 +67,8 @@ Done once, by an administrator.
    `kubectl auth can-i create virtualservices.networking.istio.io -n farmer-services --as=system:serviceaccount:farmer:farmer-ci`.
    If that says `no`, an administrator grants it in `farmer-services` (a Role on `networking.istio.io`
    `virtualservices`), or deploy once with `--set virtualService.enabled=false`.
+   On dev it is granted: Role `ci-deploy-istio` and RoleBinding `farmer-ci-istio` in `farmer-services`
+   (VirtualServices only), added 2026-12-15.
 
 **Deploying before the NRLAIS and registry keys exist.** If the Secret `oan-land-api-integration` is missing, the
 pipeline creates a starter one with what it can make itself: `POSTGRES_PASSWORD` and `LAND_SVC_LOOKUP_API_KEY`.
@@ -77,7 +82,7 @@ app.kubernetes.io/instance=oan-land-api-integration`) or re-run the build.
    * Partner Management: partner `nrlais-land-partner` with an RS256 public key, key id `nrlais-dev-1`, approved.
    * Registry database: a login `oan_land_reader` with `SELECT` on `oan_land_enrichment_candidates` only.
    * NRLAIS: the host and API key from the registry's `narlis_integration` row. Set
-     `LAND_SVC_NRLAIS_BASE_URL` in `helm/environments/dev.yaml` to `<host_url>/pub-api/v1` (see the README's
+     `LAND_SVC_NRLAIS_BASE_URL` in oan-helm `environments/dev/values/oan-nrlais-integration.yaml` to `<host_url>/pub-api/v1` (see the README's
      *Endpoints*: never the row's `end_point_url`).
 4. **The Secret**: add the keys to the starter Secret, keeping `POSTGRES_PASSWORD` (the database was created
    with it) and `LAND_SVC_LOOKUP_API_KEY` (the registry's `OAN_LAND_LOOKUP_API_KEY` must match it):
@@ -97,7 +102,7 @@ app.kubernetes.io/instance=oan-land-api-integration`) or re-run the build.
    ```
 
    Optional: `LAND_SVC_APPROVER_CLIENT_SECRET`, with `LAND_SVC_APPROVER_ENABLED: "true"` in
-   `helm/environments/dev.yaml`. The approver must never be on in two services at once.
+   oan-helm `environments/dev/values/oan-nrlais-integration.yaml`. The approver must never be on in two services at once.
 
 ## Checking a deploy
 
@@ -116,7 +121,7 @@ kubectl -n farmer-services exec deploy/oan-land-api-integration-worker -- celery
 ```
 
 `Worker boot check failed` / `Missing required env vars: ...` in the worker log names what is still missing
-from the Secret or from `helm/environments/dev.yaml`.
+from the Secret or from oan-helm `environments/dev/values/oan-nrlais-integration.yaml`.
 
 ## Changing the mapping
 
