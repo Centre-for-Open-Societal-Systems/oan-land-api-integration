@@ -3,6 +3,8 @@
 # the ports tests/common.py expects. Used by ci/test.Dockerfile; any failing suite fails the run.
 set -eu
 cd "$(dirname "$0")/.."
+# Several suites import the service modules (api, nrlais, pacer, ...) directly: the repository root.
+export PYTHONPATH="$(pwd)${PYTHONPATH:+:$PYTHONPATH}"
 
 PG_PORT=${TEST_PG_PORT:-55432}
 REDIS_PORT=${TEST_REDIS_PORT:-56379}

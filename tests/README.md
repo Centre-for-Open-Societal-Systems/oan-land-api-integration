@@ -12,7 +12,10 @@ docker run -d --name land-api-redis -p 56379:6379 redis:7-alpine
 # 2. the stub NRLAIS API
 python tests/stub_api.py 58080 &
 
-# 3. run them (from the service root, with requirements.txt installed)
+# 3. run them (from the service root, with requirements.txt and httpx installed;
+#    some suites import the service modules, hence PYTHONPATH). ci/run_tests.sh runs
+#    every tests/test_*.py like this, without Docker.
+export PYTHONPATH=.
 python tests/test_cli.py       # init-db, preview, enqueue, run, status, failures, requeue
 python tests/test_celery.py    # real worker + beat over Redis
 python tests/test_mapping.py   # the YAML mapping actually drives the writes
