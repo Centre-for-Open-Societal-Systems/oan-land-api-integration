@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "land.fullname" . }}-api
+  labels:
+    {{- include "land.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  # Operator UI, JSON API and POST /v1/lookups. Safe to scale.
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels:
+      {{- include "land.selector" (dict "root" . "component" "api") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "land.labels" . | nindent 8 }}
+        app.kubernetes.io/component: api
+      annotations:
+        {{- include "land.podAnnotations" . | nindent 8 }}
+    spec:
+      {{- include "land.scheduling" . | nindent 6 }}
+      containers:
+        - name: api
+          image: {{ include "land.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- include "land.env" . | nindent 10 }}
+            - name: ROLE
+              value: api
+            - name: LAND_SVC_API_PORT
+              value: {{ .Values.api.port | quote }}
+          {{- include "land.mappingMount" . | nindent 10 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.api.port }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+      {{- include "land.mappingVolume" . | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "land.fullname" . }}-api
+  labels:
+    {{- include "land.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  type: {{ .Values.api.service.type }}
+  selector:
+    {{- include "land.selector" (dict "root" . "component" "api") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.api.service.port }}
+      targetPort: http

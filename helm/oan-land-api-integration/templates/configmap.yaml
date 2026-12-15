@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "land.fullname" . }}
+  labels:
+    {{- include "land.labels" . | nindent 4 }}
+data:
+  LAND_SVC_MAPPING_FILE: /config/mapping.yaml
+  {{- if .Values.redis.enabled }}
+  LAND_SVC_BROKER_URL: {{ printf "redis://%s-redis:6379/0" (include "land.fullname" .) | quote }}
+  LAND_SVC_RESULT_BACKEND: {{ printf "redis://%s-redis:6379/0" (include "land.fullname" .) | quote }}
+  {{- end }}
+  {{- if .Values.postgres.enabled }}
+  LAND_SVC_CONTROL_PGHOST: {{ printf "%s-postgres" (include "land.fullname" .) | quote }}
+  LAND_SVC_CONTROL_PGPORT: "5432"
+  LAND_SVC_CONTROL_PGDATABASE: {{ .Values.postgres.database | quote }}
+  LAND_SVC_CONTROL_PGUSER: {{ .Values.postgres.user | quote }}
+  # The bundled PostgreSQL creates the database itself (POSTGRES_DB).
+  LAND_SVC_CONTROL_AUTO_CREATE: "false"
+  {{- end }}
+  {{- range $key, $value := .Values.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "land.fullname" . }}-mapping
+  labels:
+    {{- include "land.labels" . | nindent 4 }}
+data:
+  mapping.yaml: |
+    {{- required "mapping is required: --set-file mapping=mapping.yaml" .Values.mapping | nindent 4 }}

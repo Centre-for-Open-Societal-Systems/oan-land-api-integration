@@ -1,0 +1,6 @@
+apiVersion: v2
+name: oan-land-api-integration
+description: NRLAIS land records into the OAN Farmer Registry. Operator UI/API, lookup and control Celery workers, beat, with their own Redis and PostgreSQL.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

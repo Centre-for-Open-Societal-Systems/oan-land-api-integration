@@ -332,6 +332,10 @@ writes to neither database, and `run` needs no broker.
 
 ## Deploying to Kubernetes
 
+**Dev (`farmer-services`)**: deployed by Jenkins with the Helm chart in `helm/`, the same way as
+`oan-pula-integration`. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The manifests below are the earlier
+hand-applied deployment.
+
 `k8s.yaml` ships its own Redis, a ConfigMap, the worker Deployment and one Beat.
 `ROLE` selects `worker | beat | cli` from one image.
 

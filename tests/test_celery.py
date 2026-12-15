@@ -3,9 +3,10 @@ import os, subprocess, time
 
 import psycopg2
 import psycopg2.extras
+import redis as redis_lib
 
 import seed
-from common import CELERY, ENV, PY, REDIS_CONTAINER, STUB_URL, SVC, q
+from common import CELERY, ENV, PY, REDIS_PORT, STUB_URL, SVC, q
 
 WORKER_ENV = {
     **ENV,
@@ -28,9 +29,12 @@ def wait_for(predicate, timeout=90, what=""):
     raise AssertionError(f"timed out waiting for {what}")
 
 
+# Redis is reached directly, not through `docker exec`, so CI can run this in one container.
+REDIS = redis_lib.Redis(host="127.0.0.1", port=REDIS_PORT, decode_responses=True)
+
+
 def flush_broker():
-    subprocess.run(["docker", "exec", REDIS_CONTAINER, "redis-cli", "FLUSHALL"],
-                   capture_output=True)
+    REDIS.flushall()
 
 
 import urllib.request
@@ -90,10 +94,9 @@ try:
     print("OK  failure ledger populated by the worker:", codes)
 
     print("--- rate pacer used Redis ---")
-    keys = subprocess.run(["docker", "exec", REDIS_CONTAINER, "redis-cli", "KEYS",
-                           "land-svc:nrlais:weight:*"], capture_output=True, text=True)
-    assert keys.stdout.strip(), "expected a Redis weight-window key"
-    print("OK  redis pacer key:", keys.stdout.strip().splitlines()[0])
+    keys = sorted(REDIS.keys("land-svc:nrlais:weight:*"))
+    assert keys, "expected a Redis weight-window key"
+    print("OK  redis pacer key:", keys[0])
 
     print("--- beat schedules land.enqueue ---")
     before = q("land_api_service_db", "SELECT count(*) n FROM land_lookup_run_log")[0]["n"]
