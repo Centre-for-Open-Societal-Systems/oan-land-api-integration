@@ -1,9 +1,23 @@
-// One multibranch job, as oan-pula-integration's and farmer-registry's. Every branch and pull request
-// is tested and built. Only develop (not a pull request) goes on to publish the image to ECR and deploy
-// it to dev, namespace farmer-services, next to oan-pula-integration and the dev Farmer Registry
-// (namespace farmer). The deploy uses the oan-helm chart charts/oan-nrlais-integration and its dev values
-// (environments/dev/values/oan-nrlais-integration.yaml), read from oan-helm OAN_HELM_REF.
-// What has to exist first is in docs/DEPLOYMENT.md.
+// One multibranch job, as oan-pula-integration's and farmer-registry's. Every branch and pull request is tested
+// and built.
+//   develop (not a pull request): publish the image to ECR and deploy it to dev.
+//   staging (not a pull request; a merge from develop): nothing is published; deploy to staging (QA) the image
+//     develop published from the same source tree (ci/tree_image.py), so staging runs what dev ran.
+// Both deploy the oan-helm chart charts/oan-nrlais-integration as release oan-land-api-integration in namespace
+// farmer-services, with oan-helm's environments/<dev|staging>/values/oan-nrlais-integration.yaml read from
+// OAN_HELM_REF (ci/deploy.sh). What has to exist first is in docs/DEPLOYMENT.md.
+
+// The ECR registry of the account behind aws-ecr-creds (call inside withCredentials).
+def ecrRegistry() {
+    return sh(returnStdout: true, script: '''
+      set +x
+      account=$(aws sts get-caller-identity --query Account --output text)
+      case "$account" in *[!0-9]*|'') exit 1 ;; esac
+      test "${#account}" = 12
+      printf '%s.dkr.ecr.%s.amazonaws.com' "$account" "$AWS_REGION"
+    ''').trim()
+}
+
 pipeline {
     agent any
     options {
@@ -16,14 +30,12 @@ pipeline {
         ECR_REPOSITORY = 'eoan/land-api-integration/land-api-service'
         HELM_RELEASE = 'oan-land-api-integration'
         HELM_NAMESPACE = 'farmer-services'
-        KUBECONFIG_CREDENTIAL = 'farmer-dev-kubeconfig'
         // The secret the chart reads its credentials from; CI only ever creates a starter one.
         APP_SECRET = 'oan-land-api-integration'
-        // The chart and the dev values live in oan-helm (public), not in this repository.
+        // The chart and the environments' values live in oan-helm (public), not in this repository.
         OAN_HELM_REPO = 'https://github.com/Centre-for-Open-Societal-Systems/oan-helm.git'
         OAN_HELM_REF = 'main'
         HELM_CHART = 'charts/oan-nrlais-integration'
-        HELM_VALUES = 'environments/dev/values/oan-nrlais-integration.yaml'
     }
     stages {
         stage('Test') {
@@ -62,15 +74,7 @@ pipeline {
             when { allOf { branch 'develop'; not { changeRequest() } } }
             steps {
                 withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-ecr-creds']]) {
-                    script {
-                        env.ECR_REGISTRY = sh(returnStdout: true, script: '''
-                          set +x
-                          account=$(aws sts get-caller-identity --query Account --output text)
-                          case "$account" in *[!0-9]*|'') exit 1 ;; esac
-                          test "${#account}" = 12
-                          printf '%s.dkr.ecr.%s.amazonaws.com' "$account" "$AWS_REGION"
-                        ''').trim()
-                    }
+                    script { env.ECR_REGISTRY = ecrRegistry() }
                     sh '''
                         set -eu
                         set +x
@@ -88,6 +92,8 @@ pipeline {
                         echo "published $image ($digest)"
                         printf '%s' "$digest" > .image-digest
                         docker rmi "$image" >/dev/null || true
+                        # The source tree's tag, by which a merge into staging finds this image.
+                        python3 ci/tree_image.py tag "$IMAGE_TAG"
                     '''
                     script {
                         // The deploy (another agent) pins the image by this digest, as oan-helm does.
@@ -95,6 +101,25 @@ pipeline {
                         if (!(env.IMAGE_DIGEST ==~ /sha256:[0-9a-f]{64}/)) {
                             error("Could not read the published image's digest: '${env.IMAGE_DIGEST}'")
                         }
+                    }
+                }
+            }
+        }
+        stage('Find the develop image') {
+            when { allOf { branch 'staging'; not { changeRequest() } } }
+            steps {
+                withCredentials([[$class: 'AmazonWebServicesCredentialsBinding', credentialsId: 'aws-ecr-creds']]) {
+                    script {
+                        env.ECR_REGISTRY = ecrRegistry()
+                        // Fails when develop never built this source tree.
+                        def found = sh(returnStdout: true, script: 'python3 ci/tree_image.py find').trim().tokenize(' ')
+                        if (found.size() != 2 || !(found[1] ==~ /sha256:[0-9a-f]{64}/)) {
+                            error("Unexpected answer from ci/tree_image.py find: '${found.join(' ')}'")
+                        }
+                        // Kept apart from IMAGE_TAG, which names this build's local images (cleaned up in post).
+                        env.STAGING_IMAGE_TAG = found[0]
+                        env.STAGING_IMAGE_DIGEST = found[1]
+                        echo "staging deploys ${env.ECR_REPOSITORY}:${found[0]} (${found[1]}), develop's build of this tree"
                     }
                 }
             }
@@ -108,56 +133,24 @@ pipeline {
             options { timeout(time: 15, unit: 'MINUTES') }
             steps {
                 checkout scm
-                withCredentials([file(credentialsId: env.KUBECONFIG_CREDENTIAL, variable: 'KUBECONFIG')]) {
-                    sh '''
-                        set -eu
-                        # The namespace and farmer-ci's access to it already exist for oan-pula-integration
-                        # (its ci/k8s/farmer-services-deploy-rbac.yaml). farmer-ci may not read namespaces
-                        # at cluster scope, so it looks for the Secret inside it instead.
-                        if ! found=$(kubectl get secret "$APP_SECRET" -n "$HELM_NAMESPACE" -o name 2>&1); then
-                          case "$found" in
-                            *NotFound*)
-                              # A first deploy: a starter Secret with what CI can make itself, the
-                              # service's own database password and the /v1/lookups key. The pods start;
-                              # lookups wait for the NRLAIS and registry keys an administrator adds
-                              # (docs/DEPLOYMENT.md), who keeps these values. No value reaches the log.
-                              { set +x; } 2>/dev/null
-                              echo "Secret $APP_SECRET not found: creating a starter one (NRLAIS and registry keys are added by an administrator)"
-                              dir=$(mktemp -d)
-                              trap 'rm -rf "$dir"' EXIT
-                              random() { head -c 24 /dev/urandom | od -An -tx1 | tr -d '[:space:]'; }
-                              random > "$dir/POSTGRES_PASSWORD"
-                              random > "$dir/LAND_SVC_LOOKUP_API_KEY"
-                              kubectl create secret generic "$APP_SECRET" -n "$HELM_NAMESPACE" \
-                                --from-file="$dir/POSTGRES_PASSWORD" --from-file="$dir/LAND_SVC_LOOKUP_API_KEY"
-                              set -x
-                              ;;
-                            *)
-                              echo "$found" >&2
-                              echo "Cannot read Secret $APP_SECRET in namespace $HELM_NAMESPACE: the namespace or the deployer's access to it is missing, see docs/DEPLOYMENT.md" >&2
-                              exit 1
-                              ;;
-                          esac
-                        fi
-                        # The chart and its dev values from oan-helm; mapping.yaml stays with the code.
-                        oan_helm="$WORKSPACE/.oan-helm"
-                        rm -rf "$oan_helm"
-                        git clone --quiet --depth 1 --branch "$OAN_HELM_REF" "$OAN_HELM_REPO" "$oan_helm"
-                        echo "oan-helm $OAN_HELM_REF at $(git -C "$oan_helm" rev-parse --short HEAD)"
-                        if [ ! -f "$oan_helm/$HELM_CHART/Chart.yaml" ] || [ ! -f "$oan_helm/$HELM_VALUES" ]; then
-                          echo "oan-helm $OAN_HELM_REF has no $HELM_CHART or $HELM_VALUES yet: merge the oan-helm chart first" >&2
-                          exit 1
-                        fi
-                        helm upgrade --install "$HELM_RELEASE" "$oan_helm/$HELM_CHART" \
-                          --namespace "$HELM_NAMESPACE" \
-                          -f "$oan_helm/$HELM_VALUES" \
-                          --set-file mapping=mapping.yaml \
-                          --set image.repository="$ECR_REGISTRY/$ECR_REPOSITORY" \
-                          --set image.tag="$IMAGE_TAG" \
-                          --set image.digest="$IMAGE_DIGEST" \
-                          --wait --timeout 10m
-                        kubectl get pods -n "$HELM_NAMESPACE" -l app.kubernetes.io/instance="$HELM_RELEASE" -o wide
-                    '''
+                withCredentials([file(credentialsId: 'farmer-dev-kubeconfig', variable: 'KUBECONFIG')]) {
+                    sh 'bash ci/deploy.sh dev'
+                }
+            }
+        }
+        stage('Deploy (staging)') {
+            when {
+                beforeAgent true
+                allOf { branch 'staging'; not { changeRequest() } }
+            }
+            agent { label 'oan-ci-deploy' }
+            options { timeout(time: 15, unit: 'MINUTES') }
+            steps {
+                checkout scm
+                withCredentials([file(credentialsId: 'staging-farmer-kubeconfig', variable: 'KUBECONFIG')]) {
+                    withEnv(["IMAGE_TAG=${env.STAGING_IMAGE_TAG}", "IMAGE_DIGEST=${env.STAGING_IMAGE_DIGEST}"]) {
+                        sh 'bash ci/deploy.sh staging'
+                    }
                 }
             }
         }

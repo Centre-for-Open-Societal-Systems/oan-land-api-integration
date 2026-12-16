@@ -332,9 +332,10 @@ writes to neither database, and `run` needs no broker.
 
 ## Deploying to Kubernetes
 
-**Dev (`farmer-services`)**: deployed by Jenkins with the oan-helm chart
+**Dev and staging (`farmer-services`)**: deployed by Jenkins with the oan-helm chart
 [`oan-nrlais-integration`](https://github.com/Centre-for-Open-Societal-Systems/oan-helm/tree/main/charts/oan-nrlais-integration)
-and its dev values in oan-helm. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The manifests below are the earlier
+and each environment's values in oan-helm: `develop` publishes and deploys dev; a merge into `staging` deploys the
+image develop built from the same tree to staging (QA). See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). The manifests below are the earlier
 hand-applied deployment.
 
 `k8s.yaml` ships its own Redis, a ConfigMap, the worker Deployment and one Beat.
