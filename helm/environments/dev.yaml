@@ -5,7 +5,7 @@ env:
   # NRLAIS public API, spec V1.2: <host>/pub-api/v1 (the version is in the path, no ?version=). Take the
   # host from the registry's narlis_integration row, not its end_point_url. Until this and
   # LAND_SVC_NRLAIS_API_KEY are set, the pods run and every lookup task fails with "Missing required env vars".
-  LAND_SVC_NRLAIS_BASE_URL: ""
+  LAND_SVC_NRLAIS_BASE_URL: https://nrlais.gov.et/pub-api/v1
   LAND_SVC_PARTNER_API_URL: http://farmer-registry-partner-api.farmer.svc.cluster.local
   LAND_SVC_PARTNER_SENDER_ID: nrlais-land-partner
   LAND_SVC_PARTNER_SIGNING_KID: nrlais-dev-1
